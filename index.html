@@ -1049,7 +1049,7 @@ function vDados() {
   <button class="sw" role="switch" aria-checked="${V.arch}" data-a="arch"><span>Incluir todos os planos<span class="dim sm" style="display:block">Desligado: só o plano ativo</span></span><i></i></button>
   <div class="row" style="margin-top:8px"><button class="btn" data-a="export" data-v="csv">CSV</button><button class="btn" data-a="export" data-v="xlsx">XLSX</button><button class="btn" data-a="export" data-v="pdf">PDF</button></div></div>
   <h2>Backup</h2><div class="card stack"><p class="dim sm">Guarda planos, histórico, exercícios e fotografias num só ficheiro. ${S.meta.lastBackup ? `Último backup: ${fmtDay(S.meta.lastBackup)}.` : 'Ainda não fizeste nenhum.'}</p>
-  <button class="btn pri w" data-a="backup">Criar backup (JSON)</button><div class="row"><label class="btn" style="cursor:pointer">Abrir ficheiro<input type="file" data-i="restore" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-a="paste">Colar texto</button></div></div>
+  <button class="btn pri w" data-a="backup">Criar backup (JSON)</button><div class="row"><label class="btn" style="cursor:pointer">Abrir ficheiro<input type="file" data-i="restore" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-a="paste">Colar texto</button></div><p class="dim sm">Ao abrir um ficheiro, podes juntá-lo ao que tens ou substituir tudo.</p></div>
   <h2>Preferências</h2><div class="card">${sw('auto', 'Iniciar descanso ao marcar série', 'O cronómetro arranca sozinho')}${sw('sound', 'Som no fim do descanso', 'Depende do volume e do modo silencioso')}${sw('wake', 'Manter o ecrã ligado', 'Enquanto o cronómetro está a contar')}<button class="btn w" style="margin-top:8px" data-a="testSound">Testar som</button></div>
   <h2>Armazenamento neste dispositivo</h2><div class="card"><p>Esta app já foi aberta <b class="num">${plural(S.meta.opens, 'vez', 'vezes')}</b> desde ${fmtDay(S.meta.createdAt)}.</p><p class="dim sm" style="margin:6px 0 12px">Se fechares e voltares a abrir e este número não subir, o visualizador que estás a usar não guarda dados.</p>
   <table><tbody><tr><td>localStorage</td><td>${Store.ls ? 'Disponível' : 'Bloqueado'}</td></tr><tr><td>IndexedDB</td><td>${Store.idb ? 'Disponível' : 'Bloqueado'}</td></tr>${Net.site ? `<tr><td>Abrir sem rede</td><td>${Net.ready ? 'Pronto' : 'Ainda não'}</td></tr>` : ''}<tr><td>Fotografias</td><td>${Object.keys(Store.photos).length}</td></tr></tbody></table><button class="btn bad w" style="margin-top:14px" data-a="wipe">Apagar todos os dados</button></div>`;
@@ -1124,13 +1124,47 @@ async function copyText(t) {
   const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.focus(); a.select(); a.setSelectionRange(0, t.length);
   const ok = document.execCommand('copy'); a.remove(); if (!ok) throw new Error('copy');
 }
+/* Treinos do ficheiro que ainda não estão na app. Repetido = mesmo registo, ou mesma data e mesmo treino */
+function newLogs(st) {
+  const key = l => l.date + '|' + l.sessionName.trim().toLowerCase(), have = new Set(S.logs.flatMap(l => [l.id, key(l)]));
+  return st.logs.filter(l => !have.has(l.id) && !have.has(key(l)));
+}
+// Devolve 'add' (juntar), 'all' (substituir) ou null
+function askImport(st, add, rep) {
+  return new Promise(res => {
+    let r = null; const li = (x, t, sub, bad) => `<button class="li" data-x="${x}"><span class="grow"><b${bad ? ' style="color:var(--bad)"' : ''}>${t}</b><span class="dim">${sub}</span></span></button>`;
+    const s = UI.open({ title: 'Importar ficheiro', onClose: () => res(r), body: () => `<p class="dim" style="margin-bottom:12px">O ficheiro tem ${plural(st.logs.length, 'treino', 'treinos')}. Na app tens ${plural(S.logs.length, 'treino', 'treinos')}.</p>
+      ${li('add', 'Juntar', (add.length ? 'Acrescenta ' + plural(add.length, 'treino', 'treinos') + ' e mantém tudo o que tens.' : 'Todos os treinos deste ficheiro já estão na app.') + (rep && add.length ? ' ' + plural(rep, 'já existe e fica como está.', 'já existem e ficam como estão.') : ''))}
+      ${li('all', 'Substituir', 'Apaga os teus treinos, planos e fotografias e fica só com o que está no ficheiro.', true)}` });
+    s.el.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { r = b.dataset.x; UI.close(); } });
+  });
+}
+/* Junta sem apagar: o plano ativo, as preferências e o treino a meio não mudam */
+async function mergeBackup(st, add, photos) {
+  const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase(), used = new Set(add.flatMap(l => l.entries.map(e => e.exId)));
+  const seen = new Set(S.logs.flatMap(l => l.entries.map(e => e.exId)));
+  for (const c of st.custom) if (used.has(c.id) && !S.custom.some(x => x.id === c.id)) S.custom.push(c);
+  for (const [k, v] of Object.entries(st.loads)) if (!S.loads[k] && !seen.has(k)) S.loads[k] = v;
+  for (const l of add) {
+    // Liga o treino ao plano com o mesmo nome; se não existir, guarda-o no arquivo
+    let p = S.plans.find(x => x.id === l.planId) || S.plans.find(x => same(x.name, l.planName));
+    if (!p && (p = st.plans.find(x => x.id === l.planId))) S.plans.push(Object.assign(p, { archivedAt: p.archivedAt || isoDay() }));
+    if (p) { const q = p.sessions.find(x => x.id === l.sessionId) || p.sessions.find(x => same(x.name, l.sessionName)); l.planId = p.id; if (q) l.sessionId = q.id; }
+    S.logs.push(l);
+  }
+  let bad = 0; for (const [id, u] of Object.entries(photos)) if (!Store.photos[id] && PHOTO_RE.test(u)) try { await Store.setPhoto(id, u); } catch (e) { bad++; }
+  rebuild(); V.month = null; save(true); UI.close(true); render();
+  UI.toast(!add.length ? 'Não havia treinos novos. Está tudo como estava.' : `${plural(add.length, 'treino acrescentado', 'treinos acrescentados')}.${bad ? ` ${plural(bad, 'fotografia não coube', 'fotografias não couberam')}.` : ''}`);
+}
+const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 async function restore(text) {
   let d; try { d = JSON.parse(text); } catch (e) { return UI.toast('Este ficheiro não é um backup válido.'); }
   const st = normalise(d && d.state ? d.state : d); if (!st) return UI.toast('Este ficheiro não é um backup válido.');
-  if (!await UI.ask('Restaurar backup?', `O backup tem ${plural(st.plans.length, 'plano', 'planos')} e ${plural(st.logs.length, 'treino', 'treinos')}. Vai substituir o que tens agora: ${plural(S.plans.length, 'plano', 'planos')} e ${plural(S.logs.length, 'treino', 'treinos')}.`, 'Substituir', true)) return;
+  const add = newLogs(st), rep = st.logs.length - add.length, how = await askImport(st, add, rep); if (!how) return;
+  if (how === 'add') return mergeBackup(st, add, (d && d.photos) || {});
   const opens = S.meta.opens, created = S.meta.createdAt; S = st; S.meta.opens = opens; S.meta.createdAt = created; S.meta.logsAtBackup = S.logs.length; S.timer = null;
   for (const id of Object.keys(Store.photos)) await Store.delPhoto(id);
-  let bad = 0; for (const [id, u] of Object.entries((d && d.photos) || {})) if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u)) try { await Store.setPhoto(id, u); } catch (e) { bad++; }
+  let bad = 0; for (const [id, u] of Object.entries((d && d.photos) || {})) if (PHOTO_RE.test(u)) try { await Store.setPhoto(id, u); } catch (e) { bad++; }
   rebuild(); V.sid = V.plan = V.evo = V.month = null; save(true); UI.close(true); render(); Timer.draw();
   UI.toast(bad ? `Backup restaurado, mas ${plural(bad, 'fotografia não coube', 'fotografias não couberam')}.` : 'Backup restaurado.');
 }
@@ -1290,7 +1324,7 @@ const A = {
     } catch (e) { console.error(e); UI.toast('Não foi possível criar o ficheiro. Tenta em CSV.'); }
   },
   backup() { const t = backupText(), k = S.logs.length; deliver(new Blob([t], { type: 'application/json' }), `treinos-backup-${isoDay()}.json`, t, () => { S.meta.lastBackup = isoDay(); S.meta.logsAtBackup = k; save(true); }); },
-  paste() { const s = UI.open({ title: 'Restaurar a partir de texto', body: () => '<textarea class="f" id="pt" style="min-height:180px" aria-label="Texto do backup" placeholder="Cola aqui o texto do backup"></textarea>', foot: () => '<button class="btn pri w" data-ok>Restaurar</button>' }); s.el.addEventListener('click', e => { if (e.target.closest('[data-ok]')) restore($('#pt').value); }); },
+  paste() { const s = UI.open({ title: 'Importar a partir de texto', body: () => '<textarea class="f" id="pt" style="min-height:180px" aria-label="Texto do backup" placeholder="Cola aqui o texto do backup"></textarea>', foot: () => '<button class="btn pri w" data-ok>Continuar</button>' }); s.el.addEventListener('click', e => { if (e.target.closest('[data-ok]')) restore($('#pt').value); }); },
   async wipe() { if (!await UI.ask('Apagar todos os dados?', `${plural(S.logs.length, 'treino', 'treinos')}, planos, exercícios criados e fotografias vão ser apagados deste dispositivo. Não dá para desfazer sem um backup.`, 'Apagar tudo', true)) return; const m = S.meta; S = freshState(); S.meta.opens = m.opens; S.meta.createdAt = m.createdAt; for (const id of Object.keys(Store.photos)) await Store.delPhoto(id); rebuild(); V.sid = V.plan = V.evo = null; save(true); Timer.draw(); render(true); UI.toast('Dados apagados.'); },
 
   tToggle() { Timer.toggle(); }, tReset() { Timer.reset(); }, tAdd(d) { Timer.add(+d.d); }, tStop() { Timer.stop(); },
