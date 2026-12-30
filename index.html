@@ -210,6 +210,8 @@ const FIG = (() => {
     const [eR, wR] = ik(sR, q.h, UA, FA, q.ab ?? -1);
     const [kR, aR] = ik(hR, q.f ?? [cx + 10, hy + 46], TH, SH, q.kb ?? -1);
     const M = p => [2 * cx - p[0], p[1]];
+    // h2 = o outro braço está parado (exercícios com um braço de cada vez)
+    const [eL, wL] = q.h2 ? ik(M(sR), q.h2, UA, FA, q.ab2 ?? 1) : [M(eR), M(wR)];
     const tR = [aR[0] + 5, aR[1] + 2];
     let s = pl([hR, kR, aR, tR], 'fb', 7) + pl([hR, kR, aR, tR].map(M), 'fb', 7);
     s += `<path class="fbf" d="M${cx - 13} ${sy - 3}h26l-5 ${36}h-16z"/>`;
@@ -218,10 +220,10 @@ const FIG = (() => {
     if (hi.includes('lo')) s += `<path class="fmf" d="M${cx - 9} ${sy + 14}h18l-2 17h-14z"/>`;
     if (hi.includes('th')) s += ln(hR, kR, 'fm', 8) + ln(M(hR), M(kR), 'fm', 8);
     if (hi.includes('tz')) s += `<path class="fmf" d="M${cx - 12} ${sy - 3}l9 -6h6l9 6z"/>`;
-    s += pl([sR, eR, wR], 'fb', 6) + pl([sR, eR, wR].map(M), 'fb', 6);
-    if (hi.includes('ua')) s += ln(sR, eR, 'fm', 7) + ln(M(sR), M(eR), 'fm', 7);
+    s += pl([sR, eR, wR], 'fb', 6) + pl([M(sR), eL, wL], 'fb', 6);
+    if (hi.includes('ua')) s += ln(sR, eR, 'fm', 7) + (q.h2 ? '' : ln(M(sR), eL, 'fm', 7));
     if (hi.includes('de')) s += ci(sR, 6.5, 'fmf') + ci(M(sR), 6.5, 'fmf');
-    return { s, hands: [wR, M(wR)], sh: sR, hip: [cx, hy], head: [cx, sy - 14], an: aR };
+    return { s, hands: q.h2 ? [wR] : [wR, wL], sh: sR, hip: [cx, hy], head: [cx, sy - 14], an: aR };
   }
 
   // Equipamento na(s) mão(s)
@@ -235,6 +237,8 @@ const FIG = (() => {
         s += ln([cx - L, y], [cx + L, y], 'eb', 2.6);
         [-1, 1].forEach(k => { s += `<rect class="ep" x="${n(cx + k * (L - 6) - 2.5)}" y="${n(y - 11)}" width="5" height="22" rx="2"/>`; });
       } else if (t === 'db') r.hands.forEach(p => { s += dumb(p); });
+      else if (t === 'db1') { const p = [(h[0] + r.hands[1][0]) / 2, h[1] - 4]; s += `<g transform="rotate(90 ${n(p[0])} ${n(p[1])})">${dumb(p)}</g>`; }
+      else if (t === 'pull') { const y = n(h[1]); s += ln(c, [c[0], y], 'ec', 1.8) + ln([c[0] - 38, y], [c[0] + 38, y], 'eb', 3.4) + r.hands.map(p => ci(p, 3.6, 'ep')).join(''); }
       else if (t === 'cable') r.hands.forEach((p, i) => { const a = i ? [120 - c[0], c[1]] : c; s += ln(a, p, 'ec', 1.8) + ci(p, 3.4, 'ep'); });
       else if (t === 'mach') r.hands.forEach(p => { s += ln([p[0], p[1] - 9], [p[0], p[1] + 9], 'ep2', 5); });
       return s;
@@ -247,6 +251,7 @@ const FIG = (() => {
     else if (t === 'ball') s += ci(h, 6.5, 'ep');
     else if (t === 'wheel') s += ci([h[0], h[1]], 8, 'epo') + ci(h, 2.5, 'ep');
     else if (t === 'cable') s += ln(c, h, 'ec', 1.8) + ci(h, 3.8, 'ep');
+    else if (t === 'rope') { const k = [h[0] + (c[0] - h[0]) * 0.22, h[1] + (c[1] - h[1]) * 0.22], e1 = [h[0] - 5, h[1] + 4], e2 = [h[0] + 7, h[1] + 4]; s += ln(c, k, 'ec', 1.8) + ln(k, e1, 'eb', 3) + ln(k, e2, 'eb', 3) + ci(e1, 2.8, 'ep') + ci(e2, 2.8, 'ep'); }
     else if (t === 'mach') { if (c) s += ln(c, h, 'el', 3); s += ci(h, 4.2, 'ep'); }
     else if (t === 'back') s += ci([r.sh[0] - 6, r.sh[1] - 2], 10.5, 'epo') + ci([r.sh[0] - 6, r.sh[1] - 2], 3, 'ep');
     else if (t === 'hip') s += ci([r.hip[0], r.hip[1] - 9], 10.5, 'epo') + ci([r.hip[0], r.hip[1] - 9], 3, 'ep');
@@ -281,6 +286,7 @@ const FIG = (() => {
     paralelas:    { a: { p: [58, 62], r: 78, h: [66, 60], f: [42, 88], fa: 200 }, z: { p: [54, 78], r: 68, h: [66, 60], f: [38, 102], fa: 200 }, bg: bench(48, 64, 88, 64) + leg(84, 66) },
     pullover:     { a: { ...LYING, h: [35, 40] }, z: { ...LYING, h: [6, 56] }, bg: flat },
 
+    puxadaBarra:  { v: 'f', c: [60, 5], a: { sy: 44, h: [90, 38], ab: 1, f: [76, 104] }, z: { sy: 44, h: [88, 16], ab: 1, f: [76, 104] }, bg: ln([30, 4], [90, 4], 'el', 3) + bench(44, 82, 76, 82) + leg(60, 84) },
     puxada:       { a: { p: [54, 78], r: 100, h: [62, 46], f: [76, 104] }, z: { p: [54, 78], r: 92, h: [62, 14], f: [76, 104] }, c: [64, 5], bg: post(104) + ln([60, 4], [104, 4], 'el', 3) + seat(54, 87) + bench(66, 68, 80, 68) },
     elevacao:     { a: { p: [50, 66], r: 84, h: [68, 14], f: [38, 96], fa: 210 }, z: { p: [54, 80], r: 88, h: [66, 14], f: [46, 112], fa: 210 }, bg: ln([30, 14], [94, 14], 'eb', 4) + post(30, 6) + post(94, 6) },
     remada:       { a: { p: [42, 63], r: 32, h: [58, 62], f: [52, 104] }, z: { p: [42, 63], r: 32, h: [72, 80], f: [52, 104] } },
@@ -331,7 +337,8 @@ const FIG = (() => {
 
     triPolia:     { a: { ...STAND, p: [50, 58], r: 86, f: [50, 104], h: [62, 56] }, z: { ...STAND, p: [50, 58], r: 86, f: [50, 104], h: [70, 36] }, c: [76, 5], bg: post(106) + ln([74, 4], [106, 4], 'el', 3) },
     triFrances:   { a: { p: [54, 78], r: 90, h: [56, 11], f: [78, 104] }, z: { p: [54, 78], r: 90, h: [40, 34], f: [78, 104] }, bg: seat(52, 88) },
-    triFrancesPe: { a: { ...STAND, h: [56, -9] }, z: { ...STAND, h: [40, 16] }, sc: 0.82 },
+    triFrancesPe: { v: 'f', a: { h: [70, -3], ab: 1, h2: [50, 60], ab2: 1 }, z: { h: [58, 14], ab: -1, h2: [50, 60], ab2: 1 }, sc: 0.82 },
+    triFrances2:  { v: 'f', a: { h: [63, -1], ab: 1 }, z: { h: [63, 16], ab: 1 }, sc: 0.82 },
     triFrancesPolia: { a: { p: [44, 60], r: 66, h: [90, 16], ab: -1, f: [58, 104], f2: [30, 102] }, z: { p: [44, 60], r: 66, h: [54, 8], ab: -1, f: [58, 104], f2: [30, 102] }, c: [8, 10], bg: post(8) },
     triTesta:     { a: { ...LYING, h: [35, 40] }, z: { ...LYING, h: [17, 54] }, bg: flat },
     triCoice:     { a: { p: [40, 62], r: 18, h: [42, 46], f: [50, 104] }, z: { p: [40, 62], r: 18, h: [60, 68], f: [50, 104] } },
@@ -364,7 +371,7 @@ const FIG = (() => {
     let g = P.bg || '';
     if (P.z) {
       const st = fn(P.z, []);
-      g += `<g opacity=".26">${st.s}${toolKey === 'mach' || toolKey === 'cable' ? '' : tool(toolKey, st, P.v || 's', P.c)}</g>`;
+      g += `<g opacity=".26">${st.s}${['mach', 'cable', 'rope', 'pull'].includes(toolKey) ? '' : tool(toolKey, st, P.v || 's', P.c)}</g>`;
     }
     const before = toolKey === 'back' ? tool('back', end, 's') : '';
     g += before + end.s + (before ? '' : tool(toolKey, end, P.v || 's', P.c));
@@ -426,7 +433,7 @@ const LIB = [
   ['paralelas-peito', 'Paralelas (ênfase no peito)', 'P', 'Peso corporal', 'paralelas', '', 'TO'],
   ['pullover', 'Pullover com halter', 'P', 'Halteres', 'pullover', 'db', 'C'],
 
-  ['puxada-alta', 'Puxada alta na polia', 'C', 'Polia', 'puxada', 'cable', 'B'],
+  ['puxada-alta', 'Puxada alta na polia', 'C', 'Polia', 'puxadaBarra', 'pull', 'B'],
   ['puxada-alta-v', 'Puxada alta com pega V', 'C', 'Polia', 'puxada', 'cable', 'B'],
   ['puxada-supinada', 'Puxada alta supinada', 'C', 'Polia', 'puxada', 'cable', 'B'],
   ['elevacoes', 'Elevações na barra', 'C', 'Peso corporal', 'elevacao', '', 'BA'],
@@ -488,9 +495,9 @@ const LIB = [
   ['curl-polia', 'Curl na polia baixa', 'B', 'Polia', 'curlPolia', 'cable', ''],
 
   ['triceps-polia', 'Extensão de tríceps na polia', 'T', 'Polia', 'triPolia', 'cable', ''],
-  ['triceps-corda', 'Extensão de tríceps com corda', 'T', 'Polia', 'triPolia', 'cable', ''],
-  ['triceps-frances', 'Tríceps francês sentado', 'T', 'Halteres', 'triFrances', 'db', ''],
-  ['triceps-frances-uni', 'Tríceps francês unilateral em pé', 'T', 'Halteres', 'triFrancesPe', 'db', ''],
+  ['triceps-corda', 'Extensão de tríceps com corda', 'T', 'Polia', 'triPolia', 'rope', ''],
+  ['triceps-frances', 'Tríceps francês com as duas mãos', 'T', 'Halteres', 'triFrances2', 'db1', ''],
+  ['triceps-frances-uni', 'Tríceps francês com um braço', 'T', 'Halteres', 'triFrancesPe', 'db', ''],
   ['triceps-frances-polia', 'Extensão acima da cabeça na polia', 'T', 'Polia', 'triFrancesPolia', 'cable', ''],
   ['triceps-testa', 'Tríceps à testa com barra EZ', 'T', 'Barra', 'triTesta', 'ez', ''],
   ['triceps-coice', 'Coice de tríceps com halter', 'T', 'Halteres', 'triCoice', 'db', ''],
